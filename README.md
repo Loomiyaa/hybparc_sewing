@@ -8,8 +8,16 @@ Also check out our hands-on [ECG training sofware](https://github.com/LeLoomi/hy
 
 General requirements
 --------------------
-> Incomplete
-- FFMPEG
+- FFMPEG on host system
+- Built for Python 3.12
+- Package requirements:
+    - PyQt6
+    - opencv-python
+    - PIL (Image)
+    - playsound3
+    - torchvision
+    - seaborn
+    - pyyaml
 
 Trivia
 ------
