@@ -1,13 +1,17 @@
 import cv2 as cv
 import threading
 import requests
+import csv
 from sys import argv
 from ipaddress import ip_address
+from datetime import datetime
+from pathlib import Path
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMainWindow
 from welcome_widget import WelcomeWidget
 from preflightcheck_widget import PreflightCheckWidget
 from alignment_wizard_widget import AlignmentWizardWidget
+from ident_widget import IdentWidget
 from task_widget import TaskWidget
 from recording_widget import RecordingWidget
 from cleanup_widget import CleanupWidget
@@ -34,17 +38,22 @@ class MainWindow(QMainWindow):
     RECORDING_LENGTH = 5*60                 # in seconds, the time for which we roughly record
     MODEL_ERROR_FRAME_PADDING = 15          # in seconds, the time for which we don't actually run the model to prevent crashes due to 'not enough frames'
     
+    COLLECTED_RUNS_DIR = Path('collected_runs')
+    
     recording = False   # don't touch
     halftime_sound_played = False
     recorded_frames: list[cv.typing.MatLike] = list()
-    processed_frames: list[Image.Image] = list()
+    resized_frames: list[Image.Image] = list()
     
     current_result: int = 0
+    active_identifier: str = 'anon'             # set (or not) by the ident_widget
     
     # Entry into the GUI
     def __init__(self):
         self.log('✌️  Booting up.', with_spacer=True)
         super().__init__()
+        
+        self.session_summary_csv = (Path(__file__).parent / self.COLLECTED_RUNS_DIR / 'session_summaries' / f'{datetime.now():%Y-%m-%d_%H-%M}.csv')
         
         try:
             ip_address(argv[1])
@@ -58,7 +67,7 @@ class MainWindow(QMainWindow):
         # Window setup
         self.showMaximized()
         self.setWindowTitle('Hybparc Sewing Training')
-        self.show_welcome_widget()
+        self.show_welcome_widget
         
         app.lastWindowClosed.connect(self.handle_application_close)
         self.start_recording_timer_signal.connect(self.start_recording_timer)
@@ -103,8 +112,19 @@ class MainWindow(QMainWindow):
             self.CAM_API,
             self.FOURCC
         )
-        alignment_wizard_widget.wizard_is_done_signal.connect(self.show_task_widget)
+        alignment_wizard_widget.wizard_is_done_signal.connect(self.show_ident_widget)
         self.setCentralWidget(alignment_wizard_widget)
+    
+    def show_ident_widget(self):
+        self.log('📺 Displaying ident widget.', with_spacer=True)
+        self.ident_widget = IdentWidget()
+        self.ident_widget.matrikel_submitted_signal.connect(self.handle_matrikel_submitted)
+        self.setCentralWidget(self.ident_widget)
+
+    def handle_matrikel_submitted(self, matrikel_hash: str):
+        self.active_identifier = matrikel_hash
+        self.log(f'🪪  Active matrikel set ({matrikel_hash}).')
+        self.show_task_widget()
 
     def show_task_widget(self):
         self.log(f'📺 Displaying task widget.', with_spacer=True)
@@ -130,6 +150,7 @@ class MainWindow(QMainWindow):
         self.log(f'📺 Displaying results widget.')
         self.results_widget = ResultsWidget(result_level_to_display=self.current_result)
         self.results_widget.new_try_requested_signal.connect(self.show_task_widget)
+        self.results_widget.change_student_requested_signal.connect(self.show_ident_widget)
         self.setCentralWidget(self.results_widget)
     
     def check_camera_status(self):
@@ -227,6 +248,8 @@ class MainWindow(QMainWindow):
 
         while self.recording:
             ret, frame = self.stream.read()
+            if not ret:
+                continue
             
             if drop_counter == iter:
                 total_frames += 1
@@ -238,6 +261,34 @@ class MainWindow(QMainWindow):
         
         self.stream.release()
         self.log(f'💾 Recorded {len(self.recorded_frames)} frames (ca. {len(self.recorded_frames) / self.TARGET_FPS}s).')
+
+    def save_recording(self) -> Path:
+        if self.active_identifier == 'anon':
+            self.log('👻 This is an anonymous run, omitting save.')
+            return
+
+        folder = Path(__file__).parent / self.COLLECTED_RUNS_DIR / self.active_identifier
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f'{self.active_identifier}_{datetime.now():%Y-%m-%d_%H-%M}.avi'
+
+        h, w = self.resized_frames[0].shape[:2]
+        writer = cv.VideoWriter(str(path), self.FOURCC, self.TARGET_FPS, (w, h))
+        for frame in self.resized_frames:
+            writer.write(cv.cvtColor(frame, cv.COLOR_RGB2BGR)) # unfortunately we have to re-convert to bgr hahaha
+        writer.release()
+        self.log(f'💽 Saved recording to \'{path}\'.')
+        return path
+
+    def save_metadata(self, video_path: Path):
+        self.session_summary_csv.parent.mkdir(parents=True, exist_ok=True)
+        is_new = not self.session_summary_csv.exists()
+
+        with open(self.session_summary_csv, 'a', newline='') as f:
+            writer = csv.writer(f)
+            if is_new:
+                writer.writerow(['stud_ident', 'rating', 'timestamp', 'vid_path'])
+            timestamp = f'{datetime.now():%Y-%m-%d_%H-%M}'
+            writer.writerow([self.active_identifier, self.current_result, timestamp, video_path.name])
 
     def prettify_min_sec(self, msec: int) -> str:
         if(msec < 0):
@@ -261,44 +312,49 @@ class MainWindow(QMainWindow):
         return f'{min_str}:{sec_str}'
     
     def process_frames(self):
-        self.processed_frames.clear()
+        self.resized_frames.clear()
         
         for i in range(len(self.recorded_frames)):
             img = self.recorded_frames[i]
             
-            # We sometimes get broken frames for some reason. Ty Gopro i guess.
+            # We sometimes get broken frames for some reason. Ty Gopro I guess.
             if (img is type(None)):
                 continue
             if (img.shape is type(None)):
                 continue
             
             # GP9 480 = (848x480) which is not 16:9 by like 4px in width.....
-            new_h = 476
-            new_w = 848
+            gp_w = 848
+            gp_h = 476
             orig_h, orig_w, c = img.shape
             center_y = int(orig_h / 2)
             center_x = int(orig_w / 2)
-            
-            img = img[center_y - int(new_h / 2) : center_y + int(new_h / 2), center_x - int(new_w / 2) : center_x + int(new_w / 2)]
+            img = img[center_y - int(gp_h / 2) : center_y + int(gp_h / 2), center_x - int(gp_w / 2) : center_x + int(gp_w / 2)]
         
             # now we have 16:9 so we can scale down to models preferred 480x270 (which is 16:9 also)
             img = cv.resize(src=img, dsize=(480, 270))
             
             rgb = cv.cvtColor(img, cv.COLOR_BGR2RGB)
-            self.processed_frames.append(Image.fromarray(rgb))
+            self.resized_frames.append(Image.fromarray(rgb))
+        
+        video_path = self.save_recording() if self.resized_frames else None
         
         # ! Model call happens here
         # We have modified predict_mitz() to return the result instead of printing it!
-        if(len(self.processed_frames) < self.MODEL_ERROR_FRAME_PADDING*self.TARGET_FPS):
+        if(len(self.resized_frames) < self.MODEL_ERROR_FRAME_PADDING*self.TARGET_FPS):
             self.current_result = 0 # ! If we discard the result for to less frames we just assume the lowest rating, since this only happens under ~15s or smth
             self.log('⚠️  To few frames collected, defaulting to rating 0 to prevent model crash.')
         else:
             self.log('🧮 Beginning evaluation.')
-            # add 1 to the eval result, since lowest returned level (0) is one star
-            self.current_result = 1 + predict_mitz.main('test-lul', self.processed_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
+            # add 1 to the eval result, since lowest returned level (0) is one star and our 0 is for invalid run (0 stars)
+            self.current_result = 1 + predict_mitz.main('test-lul', self.resized_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
             self.log(f'👁️  Evaluation complete, rating {self.current_result - 1} = {self.current_result} star(s).')
         
-        # we are done with eval and so actually ready to rerecord if user wants [Search REF002]
+        # write to diff csv
+        if video_path:
+            self.save_metadata(video_path)
+        
+        # we are done with eval and so actually ready to re-record if user wants [Search REF002]
         self.recording_widget.set_state_ready_to_record_signal.emit()
         
         self.show_cleanup_widget_signal.emit()
@@ -321,7 +377,7 @@ class MainWindow(QMainWindow):
         
         except Exception as e:
             if panic_on_failure:
-                self.log('🚨 A critical error occured! Software is terminating. Exception will be logged after cleanup attempt.', with_spacer=True)
+                self.log('🚨 A critical request failure occured! Software is terminating. Exception will be logged after cleanup attempt.', with_spacer=True)
                 self.handle_application_close()
                 raise type(e)(f'Request error under \'{path}\': {e}')
             else:
