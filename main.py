@@ -290,6 +290,7 @@ class MainWindow(QMainWindow):
                 writer.writerow(['stud_ident', 'rating', 'timestamp', 'vid_path'])
             timestamp = f'{datetime.now():%Y-%m-%d_%H-%M}'
             writer.writerow([self.active_identifier, self.current_result, timestamp, video_path.name])
+            self.log(f'💽 Run metadata written to \'{self.session_summary_csv.name}\'.')
 
     def prettify_min_sec(self, msec: int) -> str:
         if(msec < 0):
