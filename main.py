@@ -49,7 +49,7 @@ class MainWindow(QMainWindow):
     evaluation_done = False
     results_widget = None
     current_result: int = 0
-    active_identifier: str = 'anon'             # set (or not) by the ident_widget
+    active_identifier: str = 'unknownDiva'   # set by the ident_widget
     
     # Entry into the GUI
     def __init__(self):
@@ -264,8 +264,8 @@ class MainWindow(QMainWindow):
         self.log(f'💾 Recorded {len(self.recorded_frames)} frames (ca. {len(self.recorded_frames) / self.TARGET_FPS}s).')
 
     def save_recording(self) -> Path:
-        if self.active_identifier == 'anon':
-            self.log('👻 This is an anonymous run, omitting save.')
+        if self.active_identifier == 'unknownDiva':
+            self.log('👻 This is an unknownDiva run, omitting video and metadata save.')
             return
 
         folder = Path(__file__).parent / self.COLLECTED_RUNS_DIR / self.active_identifier
@@ -287,7 +287,7 @@ class MainWindow(QMainWindow):
         with open(self.session_summary_csv, 'a', newline='') as f:
             writer = csv.writer(f)
             if is_new:
-                writer.writerow(['stud_ident', 'rating', 'timestamp', 'vid_path'])
+                writer.writerow(['stud_ident', 'rating', 'timestamp', 'filename'])
             timestamp = f'{datetime.now():%Y-%m-%d_%H-%M}'
             writer.writerow([self.active_identifier, self.current_result, timestamp, video_path.name])
             self.log(f'💽 Run metadata written to \'{self.session_summary_csv.name}\'.')
@@ -339,8 +339,6 @@ class MainWindow(QMainWindow):
             rgb = cv.cvtColor(img, cv.COLOR_BGR2RGB)
             self.resized_frames.append(Image.fromarray(rgb))
         
-        video_path = self.save_recording() if self.resized_frames else None
-        
         # ! Model call happens here
         # We have modified predict_mitz() to return the result instead of printing it!
         result = 0
@@ -348,15 +346,16 @@ class MainWindow(QMainWindow):
             if len(self.resized_frames) < self.MODEL_ERROR_FRAME_PADDING * self.TARGET_FPS:
                 self.log('⚠️  To few frames collected, defaulting to rating 0 to prevent model crash.')
             else:
+                video_path = self.save_recording() if self.resized_frames else None
                 self.log('🧮 Beginning evaluation.')
                 # add 1 to the eval result, since lowest returned level (0) is one star and our 0 is for invalid run (0 stars)
                 result = 1 + predict_mitz.main('test-lul', self.resized_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
-                self.log(f'🏁  Evaluation complete, rating {self.current_result - 1} = {self.current_result} star(s).')
+                self.log(f'🏁 Evaluation complete, rating {result - 1} => {result} star(s).')
+                if video_path:
+                    self.save_metadata(video_path)
         except Exception as e:
             self.log(f'🚨 Evaluation failed, defaulting to rating 0: {e}')
         finally:
-            if video_path:
-                self.save_metadata(video_path)
             # always emit, otherwise the results screen would wait forever
             self.evaluation_done_signal.emit(result)
     

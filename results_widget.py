@@ -81,6 +81,7 @@ class ResultsWidget(QWidget):
         # is still using the shared frame lists.
         self.helpButton.setEnabled(False)
         self.newTryButton.setEnabled(False)
+        self.newStudentButton.setEnabled(False)
     
     def set_result(self, level: int):
         self.currentLevel = level
@@ -94,6 +95,7 @@ class ResultsWidget(QWidget):
         self.textLabel.setText(self.levelTexts[level])
         self.helpButton.setEnabled(True)
         self.newTryButton.setEnabled(True)
+        self.newStudentButton.setEnabled(True)
     
     def start_new_try(self):
         self.new_try_requested_signal.emit()

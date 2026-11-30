@@ -40,7 +40,7 @@ class RecordingWidget(QWidget):
         self.countdownLabel = QLabel("TIME")
         cd_font = font
         cd_font.setPointSize(48)
-        self.countdownLabel.font
+        self.countdownLabel.setFont(cd_font)
         
         timeIconLayout = QHBoxLayout()
         timeIconLayout.setSpacing(30)
