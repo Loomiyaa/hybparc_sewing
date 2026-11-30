@@ -350,7 +350,7 @@ class MainWindow(QMainWindow):
             self.log('🧮 Beginning evaluation.')
             # add 1 to the eval result, since lowest returned level (0) is one star and our 0 is for invalid run (0 stars)
             self.current_result = 1 + predict_mitz.main('test-lul', self.resized_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
-            self.log(f'👁️  Evaluation complete, rating {self.current_result - 1} = {self.current_result} star(s).')
+            self.log(f'🏁  Evaluation complete, rating {self.current_result - 1} = {self.current_result} star(s).')
         
         # write to diff csv
         if video_path:

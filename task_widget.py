@@ -26,8 +26,10 @@ class TaskWidget(QWidget):
         textLabel = QLabel('''<ol>
                         <li style="margin-bottom: 1em;">Bereite zunächst deine Materialien vor und mach dich mit ihnen vertraut.</li>
                         <li style="margin-bottom: 1em;">Eine Videoaufzeichnung läuft 5 Minuten. Arbeite während der Aufzeichnung sauber und zügig.</li>
-                        <li style="margin-bottom: 1em;">Führe eine Wundrandadaption mittels Einzelknopfnähten durch. Setze so viele Einzelknopfnähte, wie du schaffst in der Zeit. Beginne die Aufzeichnung mit „Durchlauf starten“.</li>
-                        <li style="margin-bottom: 1em;">Nach Beendigung eines Durchlaufs, kann ein erneuter Durchlauf gestartet werden.</li>
+                        <li style="margin-bottom: 1em;">Führe eine Wundrandadaption mittels Einzelknopfnähten durch. Setze so viele Einzelknopfnähte, wie du in der Zeit schaffst.</li>
+                        <li style="margin-bottom: 1em;">Nähe von links nach rechts und trage dabei Handschuhe.</li>
+                        <li style="margin-bottom: 1em;">Beginne die Aufzeichnung mit „Durchlauf starten“.</li>
+                        <li style="margin-bottom: 1em;">Nach Beendigung und Auswertung deines Durchlaufs, kann ein erneuter Durchlauf gestartet werden.</li>
                         </ol>''')
         textLabel.setTextFormat(Qt.TextFormat.RichText)
         textLabel.setWordWrap(True)
