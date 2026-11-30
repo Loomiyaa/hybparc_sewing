@@ -18,6 +18,8 @@ General requirements
     - torchvision
     - seaborn
     - pyyaml
+    - requests
+    - blake3
 
 Trivia
 ------

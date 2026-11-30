@@ -6,7 +6,8 @@ from tips_dialog import TipsDialog
 
 class ResultsWidget(QWidget):
     new_try_requested_signal = pyqtSignal()
-
+    change_student_requested_signal = pyqtSignal()
+    
     currentLevel = 0
     pendingText = 'Dein Durchlauf wird noch ausgewertet. Einen Moment bitte …'
     levelTexts = [
@@ -38,12 +39,18 @@ class ResultsWidget(QWidget):
         self.newTryButton = QPushButton('Neuer Durchlauf')
         self.newTryButton.clicked.connect(self.start_new_try)
         self.newTryButton.setFont(font)
+
+        self.newStudentButton = QPushButton('Andere Person')
+        self.newStudentButton.clicked.connect(self.change_student)
+        self.newStudentButton.setFont(font)
         
         buttonLayout = QHBoxLayout()
         buttonLayout.addStretch()
         buttonLayout.addWidget(self.helpButton)
         buttonLayout.addSpacing(15)
         buttonLayout.addWidget(self.newTryButton)
+        buttonLayout.addSpacing(15)
+        buttonLayout.addWidget(self.newStudentButton)
         buttonLayout.addStretch()
         
         contentLayout = QVBoxLayout()
@@ -90,6 +97,9 @@ class ResultsWidget(QWidget):
     
     def start_new_try(self):
         self.new_try_requested_signal.emit()
+    
+    def change_student(self):
+        self.change_student_requested_signal.emit()
     
     def help_button_clicked(self):
         dialog = TipsDialog(self.currentLevel)
