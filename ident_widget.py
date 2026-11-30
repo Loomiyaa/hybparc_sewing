@@ -1,7 +1,7 @@
 from blake3 import blake3
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QPushButton
 from PyQt6.QtGui import QFont, QRegularExpressionValidator
-from PyQt6.QtCore import Qt, pyqtSignal, QRegularExpression
+from PyQt6.QtCore import Qt, pyqtSignal, QRegularExpression, QTimer
 
 
 class IdentWidget(QWidget):
@@ -76,7 +76,7 @@ class IdentWidget(QWidget):
         mainLayout.addStretch()
 
         self.setLayout(mainLayout)
-        self.matLineEdit.setFocus()
+        QTimer.singleShot(0, self.matLineEdit.setFocus)
 
     def hash_matrikel(self, matrikel: str) -> str:
         return blake3(matrikel.encode()).hexdigest(self.HASH_BYTES)

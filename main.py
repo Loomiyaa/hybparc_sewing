@@ -2,6 +2,7 @@ import cv2 as cv
 import threading
 import requests
 import csv
+import numpy as np
 from sys import argv
 from ipaddress import ip_address
 from datetime import datetime
@@ -67,7 +68,7 @@ class MainWindow(QMainWindow):
         # Window setup
         self.showMaximized()
         self.setWindowTitle('Hybparc Sewing Training')
-        self.show_welcome_widget
+        self.show_welcome_widget()
         
         app.lastWindowClosed.connect(self.handle_application_close)
         self.start_recording_timer_signal.connect(self.start_recording_timer)
@@ -271,10 +272,10 @@ class MainWindow(QMainWindow):
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f'{self.active_identifier}_{datetime.now():%Y-%m-%d_%H-%M}.avi'
 
-        h, w = self.resized_frames[0].shape[:2]
-        writer = cv.VideoWriter(str(path), self.FOURCC, self.TARGET_FPS, (w, h))
+        w, h = self.resized_frames[0].size
+        writer = cv.VideoWriter(str(path), self.FOURCC, float(self.TARGET_FPS), (w, h))
         for frame in self.resized_frames:
-            writer.write(cv.cvtColor(frame, cv.COLOR_RGB2BGR)) # unfortunately we have to re-convert to bgr hahaha
+            writer.write(cv.cvtColor(np.asarray(frame), cv.COLOR_RGB2BGR)) # unfortunately we have to re-convert to bgr hahaha
         writer.release()
         self.log(f'💽 Saved recording to \'{path}\'.')
         return path
