@@ -130,7 +130,7 @@ class MainWindow(QMainWindow):
     
     def show_results_widget(self):
         self.log('📺 Displaying results widget.')
-        level = self.current_result if self.evaluation_done else None
+        level = self.current_result if self.evaluation_completed else None
         self.results_widget = ResultsWidget(result_level_to_display=level)
         self.results_widget.new_try_requested_signal.connect(self.show_task_widget)
         self.setCentralWidget(self.results_widget)
@@ -195,7 +195,7 @@ class MainWindow(QMainWindow):
             self.log('☝️  We are in cleanup, omitting recording evaluation.')
             return
         
-        self.evaluation_done = False
+        self.evaluation_completed = False
         self.results_widget = None
         
         threading.Thread(target=self.process_frames, daemon=True).start()
@@ -305,7 +305,7 @@ class MainWindow(QMainWindow):
     
     def handle_evaluation_done(self, result: int):
         self.current_result = result
-        self.evaluation_finished = True
+        self.evaluation_completed = True
         if self.results_widget is not None:     # aka results screen already on display
             self.results_widget.set_result(result)
     
