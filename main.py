@@ -22,8 +22,8 @@ from PIL import Image
 from playsound3 import playsound
 
 class MainWindow(QMainWindow):
-    show_cleanup_widget_signal = pyqtSignal()
     start_recording_timer_signal = pyqtSignal()
+    evaluation_done_signal = pyqtSignal(int)
     
     GP_IP: str = '172.25.190.51'            # GP http endpoint, for IP check official gp docs
     GP_HTTP_PORT: str = '8080'
@@ -46,8 +46,10 @@ class MainWindow(QMainWindow):
     recorded_frames: list[cv.typing.MatLike] = list()
     resized_frames: list[Image.Image] = list()
     
+    evaluation_done = False
+    results_widget = None
     current_result: int = 0
-    active_identifier: str = 'anon'             # set (or not) by the ident_widget
+    active_identifier: str = 'unknownDiva'   # set by the ident_widget
     
     # Entry into the GUI
     def __init__(self):
@@ -72,7 +74,7 @@ class MainWindow(QMainWindow):
         
         app.lastWindowClosed.connect(self.handle_application_close)
         self.start_recording_timer_signal.connect(self.start_recording_timer)
-        self.show_cleanup_widget_signal.connect(self.show_cleanup_widget)
+        self.evaluation_done_signal.connect(self.handle_evaluation_done)
 
     # Welcome screen on the 
     def show_welcome_widget(self):
@@ -148,8 +150,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.cleanup_widget)
     
     def show_results_widget(self):
-        self.log(f'📺 Displaying results widget.')
-        self.results_widget = ResultsWidget(result_level_to_display=self.current_result)
+        self.log('📺 Displaying results widget.')
+        level = self.current_result if self.evaluation_completed else None
+        self.results_widget = ResultsWidget(result_level_to_display=level)
         self.results_widget.new_try_requested_signal.connect(self.show_task_widget)
         self.results_widget.change_student_requested_signal.connect(self.show_ident_widget)
         self.setCentralWidget(self.results_widget)
@@ -214,14 +217,11 @@ class MainWindow(QMainWindow):
             self.log('☝️  We are in cleanup, omitting recording evaluation.')
             return
         
-        self.recording_widget.set_state_ready_to_record_signal.emit()
+        self.evaluation_completed = False
+        self.results_widget = None
         
-        # ! care: method continues exec after starting thread!
-        threading.Thread(target=self.process_frames, args=()).start()
-        
-        # since this is now threaded ui still works -> we want to disable recording button for example
-        # we reanable it at the end of process_frames() :) [Search REF002]
-        self.recording_widget.set_state_evaluating_signal.emit()
+        threading.Thread(target=self.process_frames, daemon=True).start()
+        self.show_cleanup_widget()
         
     def record(self):
         # Set up capture
@@ -264,8 +264,8 @@ class MainWindow(QMainWindow):
         self.log(f'💾 Recorded {len(self.recorded_frames)} frames (ca. {len(self.recorded_frames) / self.TARGET_FPS}s).')
 
     def save_recording(self) -> Path:
-        if self.active_identifier == 'anon':
-            self.log('👻 This is an anonymous run, omitting save.')
+        if self.active_identifier == 'unknownDiva':
+            self.log('👻 This is an unknownDiva run, omitting video and metadata save.')
             return
 
         folder = Path(__file__).parent / self.COLLECTED_RUNS_DIR / self.active_identifier
@@ -287,7 +287,7 @@ class MainWindow(QMainWindow):
         with open(self.session_summary_csv, 'a', newline='') as f:
             writer = csv.writer(f)
             if is_new:
-                writer.writerow(['stud_ident', 'rating', 'timestamp', 'vid_path'])
+                writer.writerow(['stud_ident', 'rating', 'timestamp', 'filename'])
             timestamp = f'{datetime.now():%Y-%m-%d_%H-%M}'
             writer.writerow([self.active_identifier, self.current_result, timestamp, video_path.name])
             self.log(f'💽 Run metadata written to \'{self.session_summary_csv.name}\'.')
@@ -339,27 +339,31 @@ class MainWindow(QMainWindow):
             rgb = cv.cvtColor(img, cv.COLOR_BGR2RGB)
             self.resized_frames.append(Image.fromarray(rgb))
         
-        video_path = self.save_recording() if self.resized_frames else None
-        
         # ! Model call happens here
         # We have modified predict_mitz() to return the result instead of printing it!
-        if(len(self.resized_frames) < self.MODEL_ERROR_FRAME_PADDING*self.TARGET_FPS):
-            self.current_result = 0 # ! If we discard the result for to less frames we just assume the lowest rating, since this only happens under ~15s or smth
-            self.log('⚠️  To few frames collected, defaulting to rating 0 to prevent model crash.')
-        else:
-            self.log('🧮 Beginning evaluation.')
-            # add 1 to the eval result, since lowest returned level (0) is one star and our 0 is for invalid run (0 stars)
-            self.current_result = 1 + predict_mitz.main('test-lul', self.resized_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
-            self.log(f'🏁  Evaluation complete, rating {self.current_result - 1} = {self.current_result} star(s).')
-        
-        # write to diff csv
-        if video_path:
-            self.save_metadata(video_path)
-        
-        # we are done with eval and so actually ready to re-record if user wants [Search REF002]
-        self.recording_widget.set_state_ready_to_record_signal.emit()
-        
-        self.show_cleanup_widget_signal.emit()
+        result = 0
+        try:
+            if len(self.resized_frames) < self.MODEL_ERROR_FRAME_PADDING * self.TARGET_FPS:
+                self.log('⚠️  To few frames collected, defaulting to rating 0 to prevent model crash.')
+            else:
+                video_path = self.save_recording() if self.resized_frames else None
+                self.log('🧮 Beginning evaluation.')
+                # add 1 to the eval result, since lowest returned level (0) is one star and our 0 is for invalid run (0 stars)
+                result = 1 + predict_mitz.main('test-lul', self.resized_frames, 3, 'models/20240112_I3D_snip64_seg12-70_15_15-1632-best.pt', 12, 64)[0][1]
+                self.log(f'🏁 Evaluation complete, rating {result - 1} => {result} star(s).')
+                if video_path:
+                    self.save_metadata(video_path)
+        except Exception as e:
+            self.log(f'🚨 Evaluation failed, defaulting to rating 0: {e}')
+        finally:
+            # always emit, otherwise the results screen would wait forever
+            self.evaluation_done_signal.emit(result)
+    
+    def handle_evaluation_done(self, result: int):
+        self.current_result = result
+        self.evaluation_completed = True
+        if self.results_widget is not None:     # aka results screen already on display
+            self.results_widget.set_result(result)
     
     def send_gopro_command(self, command_path: str, params: dict[str, str] = {}, panic_on_failure = True) -> bool | Exception:
         # remove first character if it's a slash

@@ -9,7 +9,7 @@ class IdentWidget(QWidget):
 
     MATRIKEL_LENGTH = 7
     HASH_BYTES = 6          # Length of hash result in bytes (hex string is twice as long)
-    ANON_IDENT = 'anon'
+    ANON_IDENT = 'unknownDiva'
 
     def __init__(self):
         super().__init__()

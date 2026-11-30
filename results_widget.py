@@ -3,11 +3,13 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, pyqtSignal, QSize
 from tips_dialog import TipsDialog
 
+
 class ResultsWidget(QWidget):
     new_try_requested_signal = pyqtSignal()
     change_student_requested_signal = pyqtSignal()
     
     currentLevel = 0
+    pendingText = 'Dein Durchlauf wird noch ausgewertet. Einen Moment bitte …'
     levelTexts = [
         'Die Aufzeichnung wurde innerhalb weniger Sekunden abgebrochen und daher nicht ausgewertet.',
         'Du verfügst über Grundkenntnisse und Grundfertigkeiten. Übe weiter, um noch mehr Sicherheit zu bekommen.',
@@ -15,24 +17,20 @@ class ResultsWidget(QWidget):
         'Du bist mit allen Aspekten der Einzelknopfnaht vertraut und kannst diese geschickt anwenden.'
     ]
     
-    def __init__(self, result_level_to_display: int = 0):
+    # None = eval still running
+    def __init__(self, result_level_to_display: int):
         super().__init__()
 
-        self.currentLevel = result_level_to_display
+        self.starLabel = QLabel()
+        self.starLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        # We use icon here, since SVG -> Icon -> Pixmap has higher base resolution than SVG -> Pixmap pipeline
-        starsQIcon = QIcon(f"./graphics/progress_feedback_{self.currentLevel}.svg")
-        starsPixmap = starsQIcon.pixmap(QSize(485, 155), QIcon.Mode.Normal, QIcon.State.On)
-        starLabel = QLabel()
-        starLabel.setPixmap(starsPixmap.scaledToHeight(120, Qt.TransformationMode.SmoothTransformation))
-        starLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.textLabel = QLabel()
+        self.textLabel.setTextFormat(Qt.TextFormat.RichText)
+        self.textLabel.setWordWrap(True)
 
-        textLabel = QLabel(f'{self.levelTexts[self.currentLevel]}')
-        textLabel.setTextFormat(Qt.TextFormat.RichText)
-
-        font = textLabel.font()
+        font = self.textLabel.font()
         font.setPointSize(28)
-        textLabel.setFont(font)
+        self.textLabel.setFont(font)
 
         self.helpButton = QPushButton('Tips')
         self.helpButton.clicked.connect(self.help_button_clicked)
@@ -57,9 +55,9 @@ class ResultsWidget(QWidget):
         
         contentLayout = QVBoxLayout()
         contentLayout.addStretch()
-        contentLayout.addWidget(starLabel)
+        contentLayout.addWidget(self.starLabel)
         contentLayout.addSpacing(20)
-        contentLayout.addWidget(textLabel)
+        contentLayout.addWidget(self.textLabel)
         contentLayout.addSpacing(25)
         contentLayout.addLayout(buttonLayout)
         contentLayout.addStretch()
@@ -70,6 +68,34 @@ class ResultsWidget(QWidget):
         mainLayout.addStretch()
 
         self.setLayout(mainLayout)
+        
+        if result_level_to_display is None:
+            self.set_pending()
+        else:
+            self.set_result(result_level_to_display)
+    
+    def set_pending(self):
+        self.starLabel.hide()
+        self.textLabel.setText(self.pendingText)
+        # Disabled so a new recording can't start while the old evaluation
+        # is still using the shared frame lists.
+        self.helpButton.setEnabled(False)
+        self.newTryButton.setEnabled(False)
+        self.newStudentButton.setEnabled(False)
+    
+    def set_result(self, level: int):
+        self.currentLevel = level
+        
+        # We use icon here, since SVG -> Icon -> Pixmap has higher base resolution than SVG -> Pixmap pipeline
+        starsQIcon = QIcon(f"./graphics/progress_feedback_{level}.svg")
+        starsPixmap = starsQIcon.pixmap(QSize(485, 155), QIcon.Mode.Normal, QIcon.State.On)
+        self.starLabel.setPixmap(starsPixmap.scaledToHeight(120, Qt.TransformationMode.SmoothTransformation))
+        self.starLabel.show()
+        
+        self.textLabel.setText(self.levelTexts[level])
+        self.helpButton.setEnabled(True)
+        self.newTryButton.setEnabled(True)
+        self.newStudentButton.setEnabled(True)
     
     def start_new_try(self):
         self.new_try_requested_signal.emit()
