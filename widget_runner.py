@@ -1,5 +1,5 @@
 from PyQt6.QtWidgets import QApplication, QMainWindow
-from cleanup_widget import CleanupWidget as W
+from ident_widget import IdentWidget as W
 
 class MainWindow(QMainWindow):
     current_result: int = 0

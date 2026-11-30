@@ -10,3 +10,4 @@ lib/
 .DS_Store
 aachen_suturing
 models
+collected_runs

@@ -68,20 +68,21 @@ class AlignmentWizardWidget(QWidget):
         save_new_button.setText('Aktuelle Position speichern')
         save_new_button.setFont(font)
         #save_new_button.clicked.connect(self.save_current)
-        save_new_button.setDisabled(True) # ! diabled since we don't have edge detection for the pad.
+        save_new_button.setDisabled(True) # ! disabled since we don't have edge detection for the pad.
 
-        done_button = QPushButton()
-        done_button.setText('Anwendung starten')
-        done_button.setFont(font)
-        done_button.setShortcut(Qt.Key.Key_Return)
-        done_button.clicked.connect(self.stop_preview)
-        done_button.clicked.connect(self.emit_wizard_done_signal)
+        self.done_button = QPushButton()
+        self.done_button.setText('Anwendung starten')
+        self.done_button.setFont(font)
+        self.done_button.setShortcut(Qt.Key.Key_Return)
+        self.done_button.setDisabled(True)   # ! disabled to prevent unintended behaviour, enabled once preview finished loading
+        self.done_button.clicked.connect(self.stop_preview)
+        self.done_button.clicked.connect(self.emit_wizard_done_signal)
 
         button_layout = QHBoxLayout()
         button_layout.addStretch()
         button_layout.addWidget(save_new_button)
         button_layout.addSpacing(15)
-        button_layout.addWidget(done_button)
+        button_layout.addWidget(self.done_button)
         button_layout.addStretch()
 
         self.content_layout = QVBoxLayout()
@@ -204,6 +205,7 @@ class AlignmentWizardWidget(QWidget):
         self.content_layout.removeWidget(self.spinner_svg_widget)
         self.current_frame_label.setHidden(False)
         self.main_text_label.setText(self.explainer_text)
+        self.done_button.setDisabled(False)
     
     def emit_wizard_done_signal(self):
         self.wizard_is_done_signal.emit()
